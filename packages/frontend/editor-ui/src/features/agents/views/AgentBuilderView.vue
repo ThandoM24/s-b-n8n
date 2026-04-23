@@ -23,11 +23,13 @@ import { useAgentBuilderTelemetry } from '../composables/useAgentBuilderTelemetr
 import { useAgentConfirmationModal } from '../composables/useAgentConfirmationModal';
 import { AGENT_SESSION_DETAIL_VIEW } from '../constants';
 import { useAgentConfig } from '../composables/useAgentConfig';
+import { useAgentBuilderSettingsStore } from '../agentBuilderSettings.store';
 import { useAgentSessionsStore } from '../agentSessions.store';
 import { agentsEventBus } from '../agents.eventBus';
 import AgentChatPanel from '../components/AgentChatPanel.vue';
 import AgentHomeContent from '../components/AgentHomeContent.vue';
 import AgentSettingsSidebar from '../components/AgentSettingsSidebar.vue';
+import AgentBuilderUnconfiguredEmptyState from '../components/AgentBuilderUnconfiguredEmptyState.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -37,6 +39,7 @@ const projectsStore = useProjectsStore();
 const telemetry = useTelemetry();
 const sessionsStore = useAgentSessionsStore();
 const { showError } = useToast();
+const builderSettingsStore = useAgentBuilderSettingsStore();
 const { openAgentConfirmationModal } = useAgentConfirmationModal();
 
 const projectId = computed(
@@ -102,6 +105,7 @@ const saveStatus = ref<'idle' | 'saving' | 'saved'>('idle');
 // Config
 const { config, fetchConfig, updateConfig } = useAgentConfig();
 const localConfig = ref<AgentJsonConfig | null>(null);
+const isBuilderConfigured = computed(() => builderSettingsStore.isConfigured);
 const connectedTriggers = ref<string[]>([]);
 
 const builderTelemetry = useAgentBuilderTelemetry({
@@ -482,6 +486,12 @@ async function initialize() {
 	connectedTriggers.value = [];
 	saveStatus.value = 'idle';
 
+	// Refresh builder readiness so the empty-state CTA reflects the latest
+	// admin configuration. Never blocks the rest of the load.
+	void builderSettingsStore.fetchStatus().catch((error: unknown) => {
+		showError(error, locale.baseText('settings.agentBuilder.loadError'));
+	});
+
 	await fetchAgent();
 	await fetchConfig(projectId.value, agentId.value);
 	builderTelemetry.captureToolsBaseline();
@@ -702,7 +712,7 @@ function onContinueLoaded(count: number) {
 						/>
 						<AgentChatPanel
 							v-if="chatModeOpened.build"
-							v-show="chatMode === 'build'"
+							v-show="chatMode === 'build' && isBuilderConfigured"
 							:project-id="projectId"
 							:agent-id="agentId"
 							mode="inline"
@@ -714,6 +724,9 @@ function onContinueLoaded(count: number) {
 							@config-updated="onConfigUpdated"
 							@update:streaming="onBuildChatStreamingChange"
 							@back="onBackFromChat"
+						/>
+						<AgentBuilderUnconfiguredEmptyState
+							v-if="chatModeOpened.build && !isBuilderConfigured"
 						/>
 					</div>
 				</template>

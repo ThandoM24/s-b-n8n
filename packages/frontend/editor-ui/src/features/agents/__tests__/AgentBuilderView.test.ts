@@ -1,5 +1,5 @@
-/* eslint-disable import-x/no-extraneous-dependencies, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- test-only patterns: @vue/test-utils is a transitive devDep and private-state reads */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+/* eslint-disable import-x/no-extraneous-dependencies, @typescript-eslint/no-unsafe-assignment -- test-only patterns: @vue/test-utils is a transitive devDep and private-state reads */
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 
@@ -77,6 +77,13 @@ vi.mock('../composables/useAgentTelemetry', () => ({
 	}),
 }));
 
+vi.mock('../agentBuilderSettings.store', () => ({
+	useAgentBuilderSettingsStore: () => ({
+		isConfigured: true,
+		fetchStatus: vi.fn().mockResolvedValue(undefined),
+	}),
+}));
+
 // Real ref so the view's `watch(config, ...)` fires and populates `localConfig`.
 // Tests that need an unbuilt agent flip this to empty instructions before render.
 const mockConfig = ref<{ name: string; instructions: string } | null>({
@@ -132,6 +139,12 @@ vi.mock('@n8n/i18n', () => ({
 vi.setConfig({ testTimeout: 15_000 });
 
 describe('AgentBuilderView — chat mode toggle', () => {
+	// First Vite transform of this SFC + design-system deps can exceed the default
+	// 5s test timeout; warm the module once so each case measures mount behavior.
+	beforeAll(async () => {
+		await import('../views/AgentBuilderView.vue');
+	}, 30_000);
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		// Reset to a built agent; tests that need an unbuilt agent override locally.

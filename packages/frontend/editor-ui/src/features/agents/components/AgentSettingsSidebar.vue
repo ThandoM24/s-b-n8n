@@ -22,6 +22,7 @@ import {
 	CHATHUB_TO_CATALOG,
 	CATALOG_TO_CHATHUB,
 	AGENT_UNSUPPORTED_PROVIDERS,
+	sanitizeModelId,
 } from '../provider-mapping';
 import AgentPublishButton from './AgentPublishButton.vue';
 import AgentToolsPanel from './AgentToolsPanel.vue';
@@ -94,6 +95,7 @@ const filteredAgents = computed<ChatModelsResponse>(
 function parseModelString(model: string): { provider: string; name: string } | null {
 	const slashIndex = model.indexOf('/');
 	if (slashIndex <= 0) return null;
+
 	return { provider: model.slice(0, slashIndex), name: model.slice(slashIndex + 1) };
 }
 
@@ -122,21 +124,6 @@ const selectedAgent = computed<ChatModelDto | null>(() => {
 		groupIcon: null,
 	};
 });
-
-/** Strip "models/" prefix from Gemini model IDs (e.g. "models/gemini-2.5-flash" → "gemini-2.5-flash") */
-function sanitizeGeminiModelId(provider: string, modelId: string): string {
-	if (provider === 'google') {
-		return modelId.replace(/^models\//, '');
-	}
-	return modelId;
-}
-
-function sanitizeModelId(provider: string, modelId: string): string {
-	if (provider === 'google') {
-		return sanitizeGeminiModelId(provider, modelId);
-	}
-	return modelId;
-}
 
 function onModelChange(selection: ChatHubConversationModel) {
 	if (!isLlmProviderModel(selection)) return;
