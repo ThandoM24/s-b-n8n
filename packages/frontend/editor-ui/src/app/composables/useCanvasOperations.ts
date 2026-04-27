@@ -141,6 +141,8 @@ import {
 	createWorkflowDocumentId,
 	pinDataToExecutionData,
 } from '@/app/stores/workflowDocument.store';
+import { getActiveExecutionDataStore } from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 import { serializeNode } from '@/app/utils/nodes/nodeTransforms';
 
 type AddNodeData = Partial<INodeUi> & {
@@ -193,6 +195,9 @@ export function useCanvasOperations() {
 	const setupPanelStore = useSetupPanelStore();
 	const workflowDocumentStore = computed(() =>
 		useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflowId)),
+	);
+	const workflowExecutionSessionStore = computed(() =>
+		useWorkflowExecutionSessionStore(workflowsStore.workflowId),
 	);
 
 	const i18n = useI18n();
@@ -377,8 +382,16 @@ export function useCanvasOperations() {
 			historyStore.pushCommandToUndo(new RenameNodeCommand(currentName, newName, Date.now()));
 		}
 
-		// Update also last selected node and execution data
-		workflowsStore.renameNodeSelectedAndExecution({ old: currentName, new: newName });
+		if (uiStore.lastSelectedNode === currentName) {
+			uiStore.lastSelectedNode = newName;
+		}
+		workflowDocumentStore.value.renameNodeMetadata(currentName, newName);
+		workflowDocumentStore.value.renamePinDataNode(currentName, newName);
+		getActiveExecutionDataStore(workflowExecutionSessionStore.value)?.renameExecutionDataNode(
+			currentName,
+			newName,
+		);
+		workflowExecutionSessionStore.value.renameExecutionSessionNode(currentName, newName);
 
 		workflowDocumentStore.value.setNodes(Object.values(workflow.nodes));
 		workflowDocumentStore.value.setConnections(workflow.connectionsBySourceNode);
@@ -489,7 +502,9 @@ export function useCanvasOperations() {
 		connectAdjacentNodes(id, { trackHistory });
 		deleteConnectionsByNodeId(id, { trackHistory, trackBulk: false });
 
-		workflowsStore.removeNodeExecutionDataById(id);
+		getActiveExecutionDataStore(workflowExecutionSessionStore.value)?.clearNodeExecutionData(
+			node.name,
+		);
 		workflowDocumentStore.value.removeNodeById(id);
 
 		if (trackHistory) {
@@ -2307,7 +2322,7 @@ export function useCanvasOperations() {
 		nodeCreatorStore.setNodeCreatorState({ createNodeActive: false });
 
 		// Make sure that if there is a waiting test-webhook, it gets removed
-		if (workflowsStore.executionWaitingForWebhook) {
+		if (workflowExecutionSessionStore.value.executionWaitingForWebhook) {
 			try {
 				void workflowsStore.removeTestWebhook(workflowsStore.workflowId);
 			} catch (error) {}
@@ -2316,9 +2331,7 @@ export function useCanvasOperations() {
 		// Reset editable workflow state
 		workflowsStore.resetWorkflow();
 		workflowState.resetState();
-		workflowsStore.currentWorkflowExecutions = [];
 		workflowState.setActiveExecutionId(undefined);
-		workflowsStore.lastSuccessfulExecution = null;
 
 		// Reset actions
 		uiStore.resetLastInteractedWith();
@@ -2947,7 +2960,7 @@ export function useCanvasOperations() {
 
 		await initializeWorkspace(data.workflowData);
 
-		workflowState.setWorkflowExecutionData(data);
+		workflowState.setExecution(data);
 
 		if (!['manual', 'evaluation'].includes(data.mode)) {
 			workflowDocumentStore.value.setPinData({});
@@ -3152,7 +3165,6 @@ export function useCanvasOperations() {
 		canvasStore.startLoading();
 		canvasStore.setLoadingText(i18n.baseText('nodeView.loadingTemplate'));
 
-		workflowsStore.currentWorkflowExecutions = [];
 		executionsStore.activeExecution = null;
 
 		let data: IWorkflowTemplate | undefined;
@@ -3215,7 +3227,6 @@ export function useCanvasOperations() {
 		canvasStore.startLoading();
 		canvasStore.setLoadingText(i18n.baseText('nodeView.loadingTemplate'));
 
-		workflowsStore.currentWorkflowExecutions = [];
 		executionsStore.activeExecution = null;
 
 		uiStore.isBlankRedirect = true;

@@ -18,6 +18,11 @@ import {
 	useWorkflowDocumentStore,
 	createWorkflowDocumentId,
 } from '@/app/stores/workflowDocument.store';
+import {
+	getActiveExecutionDataStore,
+	useExecutionDataStore,
+} from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { useBuilderStore } from '@/features/ai/assistant/builder.store';
 import {
@@ -65,7 +70,8 @@ export async function executionFinished(
 	{ data }: ExecutionFinished,
 	options: ExecutionFinishedOptions,
 ) {
-	const workflowsStore = useWorkflowsStore();
+	const workflowExecutionSessionStore =
+		options.workflowState.getCurrentWorkflowExecutionSessionStore();
 	const workflowsListStore = useWorkflowsListStore();
 	const uiStore = useUIStore();
 	const aiTemplatesStarterCollectionStore = useAITemplatesStarterCollectionStore();
@@ -75,7 +81,7 @@ export async function executionFinished(
 	options.workflowState.executingNode.clearNodeExecutionQueue();
 
 	// No workflow is actively running, therefore we ignore this event
-	if (typeof workflowsStore.activeExecutionId === 'undefined') {
+	if (typeof workflowExecutionSessionStore?.activeExecutionId === 'undefined') {
 		return;
 	}
 
@@ -213,13 +219,18 @@ export async function fetchExecutionData(
 			return;
 		}
 
+		const workflowExecutionSessionStore = useWorkflowExecutionSessionStore(
+			executionResponse.workflowId ?? workflowsStore.workflowId,
+		);
+
 		return {
 			id: executionId,
 			workflowId: executionResponse.workflowId,
 			workflowData: workflowsStore.workflow,
 			data: executionResponse.data,
 			status: executionResponse.status,
-			startedAt: workflowsStore.workflowExecutionData?.startedAt as Date,
+			startedAt: getActiveExecutionDataStore(workflowExecutionSessionStore)?.execution
+				?.startedAt as Date,
 			stoppedAt: new Date(),
 		};
 	} catch {
@@ -250,9 +261,12 @@ export function getRunDataExecutedErrorMessage(execution: SimplifiedExecution) {
 		return i18n.baseText('pushConnection.executionFailed.message');
 	} else if (execution.status === 'canceled') {
 		const workflowsStore = useWorkflowsStore();
+		const workflowExecutionSessionStore = useWorkflowExecutionSessionStore(
+			workflowsStore.workflowId,
+		);
 
 		return i18n.baseText('executionsList.showMessage.stopExecution.message', {
-			interpolate: { activeExecutionId: workflowsStore.activeExecutionId ?? '' },
+			interpolate: { activeExecutionId: workflowExecutionSessionStore.activeExecutionId ?? '' },
 		});
 	}
 
@@ -412,16 +426,16 @@ export function handleExecutionFinishedWithSuccessOrOther(
 	const workflowDocumentStore = useWorkflowDocumentStore(
 		createWorkflowDocumentId(workflowsStore.workflowId),
 	);
+	const workflowExecutionSessionStore = useWorkflowExecutionSessionStore(workflowsStore.workflowId);
 	const workflowName = workflowDocumentStore.name;
 
 	useDocumentTitle().setDocumentTitle(workflowName, 'IDLE');
 
-	const workflowExecution = workflowsStore.getWorkflowExecution;
-	if (workflowExecution?.executedNode) {
-		const node = workflowDocumentStore.getNodeByName(workflowExecution.executedNode) ?? null;
+	const currentExecution = getActiveExecutionDataStore(workflowExecutionSessionStore)?.execution;
+	if (currentExecution?.executedNode) {
+		const node = workflowDocumentStore.getNodeByName(currentExecution.executedNode) ?? null;
 		const nodeType = node && nodeTypesStore.getNodeType(node.type, node.typeVersion);
-		const nodeOutput =
-			workflowExecution.data?.resultData?.runData?.[workflowExecution.executedNode];
+		const nodeOutput = currentExecution.data?.resultData?.runData?.[currentExecution.executedNode];
 
 		if (nodeType?.polling && !nodeOutput) {
 			toast.showMessage({
@@ -470,24 +484,27 @@ export function setRunExecutionData(
 	runExecutionData: IRunExecutionData,
 	workflowState: WorkflowState,
 ) {
-	const workflowsStore = useWorkflowsStore();
+	const workflowDocumentStore = workflowState.getCurrentWorkflowDocumentStore();
+	const workflowExecutionSessionStore = workflowState.getCurrentWorkflowExecutionSessionStore();
 	const nodeHelpers = useNodeHelpers();
 	const runDataExecutedErrorMessage = getRunDataExecutedErrorMessage(execution);
-	const workflowExecution = workflowsStore.getWorkflowExecution;
+	const currentExecution = workflowExecutionSessionStore
+		? getActiveExecutionDataStore(workflowExecutionSessionStore)?.execution
+		: null;
 
 	workflowState.executingNode.clearNodeExecutionQueue();
 
-	if (workflowExecution === null) {
+	if (!workflowDocumentStore || currentExecution === null || currentExecution === undefined) {
 		return;
 	}
 
-	workflowState.setWorkflowExecutionData({
-		...workflowExecution,
+	workflowState.setExecution({
+		...currentExecution,
 		status: execution.status,
 		id: execution.id,
 		stoppedAt: execution.stoppedAt,
 	});
-	workflowsStore.setWorkflowExecutionRunData(runExecutionData);
+	useExecutionDataStore(execution.id).setExecutionRunData(runExecutionData);
 	workflowState.setActiveExecutionId(undefined);
 
 	// Set the node execution issues on all the nodes which produced an error so that

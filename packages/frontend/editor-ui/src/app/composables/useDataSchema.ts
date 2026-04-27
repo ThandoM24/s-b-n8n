@@ -12,6 +12,7 @@ import {
 	useWorkflowDocumentStore,
 	createWorkflowDocumentId,
 } from '@/app/stores/workflowDocument.store';
+import { getActiveExecutionDataStore } from '@/app/stores/executionData.store';
 import { generatePath, getNodeParentExpression } from '@/app/utils/mappingUtils';
 import { isObject } from '@/app/utils/objectUtils';
 import { isObj } from '@/app/utils/typeGuards';
@@ -180,15 +181,19 @@ export function useDataSchema() {
 		runIndex = 0,
 		outputIndex = 0,
 	): INodeExecutionData[] {
-		const { getWorkflowExecution } = useWorkflowsStore();
+		const workflowsStore = useWorkflowsStore();
+		const workflowDocumentStore = useWorkflowDocumentStore(
+			createWorkflowDocumentId(workflowsStore.workflowId),
+		);
+		const execution = getActiveExecutionDataStore(workflowDocumentStore)?.execution ?? null;
 		if (node === null) {
 			return [];
 		}
 
-		if (getWorkflowExecution === null) {
+		if (execution === null) {
 			return [];
 		}
-		const executionData = getWorkflowExecution.data;
+		const executionData = execution.data;
 		if (!executionData?.resultData) {
 			// unknown status
 			return [];

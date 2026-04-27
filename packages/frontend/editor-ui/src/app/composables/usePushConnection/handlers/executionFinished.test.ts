@@ -20,14 +20,31 @@ import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { useWorkflowsListStore } from '@/app/stores/workflowsList.store';
 import { useUIStore } from '@/app/stores/ui.store';
 import { mockedStore } from '@/__tests__/utils';
+import {
+	createWorkflowDocumentId,
+	useWorkflowDocumentStore,
+} from '@/app/stores/workflowDocument.store';
+import { useExecutionDataStore } from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 import { useReadyToRunStore } from '@/features/workflows/readyToRun/stores/readyToRun.store';
 import { useBuilderStore } from '@/features/ai/assistant/builder.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
+import { createTestTaskData } from '@/__tests__/mocks';
 
 const opts = {
 	workflowState: mock<WorkflowState>(),
 	router: mock<Router>(),
 };
+
+function createWorkflowDocumentStoreForTest(
+	workflowId: string,
+	activeExecutionId: string | null | undefined = '123',
+) {
+	const workflowDocumentStore = useWorkflowDocumentStore(createWorkflowDocumentId(workflowId));
+	workflowDocumentStore.name = 'Test Workflow';
+	useWorkflowExecutionSessionStore(workflowId).setActiveExecutionId(activeExecutionId);
+	return workflowDocumentStore;
+}
 
 const mockShowMessage = vi.fn();
 vi.mock('@/app/composables/useToast', () => ({
@@ -240,7 +257,7 @@ describe('getRunExecutionData()', () => {
 
 describe('executionFinished', () => {
 	beforeEach(() => {
-		const pinia = createTestingPinia();
+		const pinia = createTestingPinia({ stubActions: false });
 		setActivePinia(pinia);
 	});
 
@@ -270,14 +287,12 @@ describe('executionFinished', () => {
 
 	describe('ready-to-run AI workflow tracking', () => {
 		it('should track successful execution of ready-to-run-ai-workflow', async () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
-			const workflowsStore = useWorkflowsStore();
 			const workflowsListStore = useWorkflowsListStore();
 			const readyToRunStore = useReadyToRunStore();
-
-			vi.spyOn(workflowsStore, 'activeExecutionId', 'get').mockReturnValue('123');
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 			vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
 				id: '1',
 				name: 'Test Workflow',
@@ -290,6 +305,8 @@ describe('executionFinished', () => {
 			);
 
 			const workflowState = mock<WorkflowState>({
+				getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+				getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 				executingNode: {
 					lastAddedExecutingNode: null,
 				},
@@ -314,14 +331,12 @@ describe('executionFinished', () => {
 		});
 
 		it('should track failed execution of ready-to-run-ai-workflow', async () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
-			const workflowsStore = useWorkflowsStore();
 			const workflowsListStore = useWorkflowsListStore();
 			const readyToRunStore = useReadyToRunStore();
-
-			vi.spyOn(workflowsStore, 'activeExecutionId', 'get').mockReturnValue('123');
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 			vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
 				id: '1',
 				name: 'Test Workflow',
@@ -331,6 +346,8 @@ describe('executionFinished', () => {
 			const trackExecuteAiWorkflow = vi.spyOn(readyToRunStore, 'trackExecuteAiWorkflow');
 
 			const workflowState = mock<WorkflowState>({
+				getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+				getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 				executingNode: {
 					lastAddedExecutingNode: null,
 				},
@@ -355,14 +372,12 @@ describe('executionFinished', () => {
 		});
 
 		it('should track execution of ready-to-run-ai-workflow-v5', async () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
-			const workflowsStore = useWorkflowsStore();
 			const workflowsListStore = useWorkflowsListStore();
 			const readyToRunStore = useReadyToRunStore();
-
-			vi.spyOn(workflowsStore, 'activeExecutionId', 'get').mockReturnValue('123');
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 			vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
 				id: '1',
 				name: 'Test Workflow',
@@ -375,6 +390,8 @@ describe('executionFinished', () => {
 			);
 
 			const workflowState = mock<WorkflowState>({
+				getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+				getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 				executingNode: {
 					lastAddedExecutingNode: null,
 				},
@@ -399,14 +416,12 @@ describe('executionFinished', () => {
 		});
 
 		it('should track execution of ready-to-run-ai-workflow-v6', async () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
-			const workflowsStore = useWorkflowsStore();
 			const workflowsListStore = useWorkflowsListStore();
 			const readyToRunStore = useReadyToRunStore();
-
-			vi.spyOn(workflowsStore, 'activeExecutionId', 'get').mockReturnValue('123');
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 			vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
 				id: '1',
 				name: 'Test Workflow',
@@ -416,6 +431,8 @@ describe('executionFinished', () => {
 			const trackExecuteAiWorkflow = vi.spyOn(readyToRunStore, 'trackExecuteAiWorkflow');
 
 			const workflowState = mock<WorkflowState>({
+				getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+				getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 				executingNode: {
 					lastAddedExecutingNode: null,
 				},
@@ -440,14 +457,12 @@ describe('executionFinished', () => {
 		});
 
 		it('should not track execution for non-ready-to-run workflows', async () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
-			const workflowsStore = useWorkflowsStore();
 			const workflowsListStore = useWorkflowsListStore();
 			const readyToRunStore = useReadyToRunStore();
-
-			vi.spyOn(workflowsStore, 'activeExecutionId', 'get').mockReturnValue('123');
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 			vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
 				id: '1',
 				name: 'Test Workflow',
@@ -461,6 +476,8 @@ describe('executionFinished', () => {
 			const trackExecuteAiWorkflow = vi.spyOn(readyToRunStore, 'trackExecuteAiWorkflow');
 
 			const workflowState = mock<WorkflowState>({
+				getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+				getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 				executingNode: {
 					lastAddedExecutingNode: null,
 				},
@@ -487,22 +504,14 @@ describe('executionFinished', () => {
 	});
 
 	it('should return early and clear active execution when fetchExecutionData returns undefined', async () => {
-		const pinia = createTestingPinia({
-			initialState: {
-				workflows: {
-					activeExecutionId: '123',
-				},
-			},
-		});
+		const pinia = createTestingPinia({ stubActions: false });
 
 		setActivePinia(pinia);
 
 		const workflowsStore = mockedStore(useWorkflowsStore);
 		const workflowsListStore = mockedStore(useWorkflowsListStore);
 		const uiStore = mockedStore(useUIStore);
-
-		// Set activeExecutionId directly on the store
-		workflowsStore.activeExecutionId = '123';
+		const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 
 		// Mock getWorkflowById to return a workflow
 		vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
@@ -519,6 +528,8 @@ describe('executionFinished', () => {
 		const setProcessingExecutionResultsSpy = vi.spyOn(uiStore, 'setProcessingExecutionResults');
 
 		const workflowState = mock<WorkflowState>({
+			getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+			getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 			executingNode: {
 				lastAddedExecutingNode: 'test-node',
 			},
@@ -550,20 +561,13 @@ describe('executionFinished', () => {
 	});
 
 	it('should clear executing node queue even when fetchExecutionData returns undefined', async () => {
-		const pinia = createTestingPinia({
-			initialState: {
-				workflows: {
-					activeExecutionId: '123',
-				},
-			},
-		});
+		const pinia = createTestingPinia({ stubActions: false });
 
 		setActivePinia(pinia);
 
 		const workflowsStore = mockedStore(useWorkflowsStore);
 		const workflowsListStore = mockedStore(useWorkflowsListStore);
-
-		workflowsStore.activeExecutionId = '123';
+		const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 
 		vi.spyOn(workflowsListStore, 'getWorkflowById').mockReturnValue({
 			id: '1',
@@ -579,6 +583,8 @@ describe('executionFinished', () => {
 
 		const clearNodeExecutionQueue = vi.fn();
 		const workflowState = mock<WorkflowState>({
+			getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+			getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 			executingNode: {
 				lastAddedExecutingNode: 'LastNode',
 				clearNodeExecutionQueue,
@@ -607,15 +613,15 @@ describe('executionFinished', () => {
 	});
 
 	it('should clear executing node queue when activeExecutionId is undefined (iframe preview)', async () => {
-		const pinia = createTestingPinia();
+		const pinia = createTestingPinia({ stubActions: false });
 		setActivePinia(pinia);
 
-		const workflowsStore = mockedStore(useWorkflowsStore);
-		// In iframe preview after resetWorkspace, activeExecutionId can be undefined
-		workflowsStore.activeExecutionId = undefined;
+		const workflowDocumentStore = createWorkflowDocumentStoreForTest('1', undefined);
 
 		const clearNodeExecutionQueue = vi.fn();
 		const workflowState = mock<WorkflowState>({
+			getCurrentWorkflowDocumentStore: vi.fn(() => workflowDocumentStore),
+			getCurrentWorkflowExecutionSessionStore: vi.fn(() => useWorkflowExecutionSessionStore('1')),
 			executingNode: {
 				lastAddedExecutingNode: 'LastNode',
 				clearNodeExecutionQueue,
@@ -650,7 +656,7 @@ describe('manual execution stats tracking', () => {
 
 	describe('handleExecutionFinishedWithSuccessOrOther', () => {
 		it('increments success stats on successful execution', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const builderStore = mockedStore(useBuilderStore);
@@ -662,7 +668,7 @@ describe('manual execution stats tracking', () => {
 		});
 
 		it('does not increment success stats when successToastAlreadyShown is true', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const builderStore = mockedStore(useBuilderStore);
@@ -674,7 +680,7 @@ describe('manual execution stats tracking', () => {
 		});
 
 		it('does not increment stats for non-success status', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const builderStore = mockedStore(useBuilderStore);
@@ -692,25 +698,28 @@ describe('manual execution stats tracking', () => {
 		});
 
 		it('shows success toast when executed node has run data', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const workflowsStore = mockedStore(useWorkflowsStore);
+			workflowsStore.workflow.id = '1';
 			const nodeTypesStore = mockedStore(useNodeTypesStore);
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 
 			const nodeName = 'Send Telegram';
-			vi.spyOn(workflowsStore, 'getWorkflowExecution', 'get').mockReturnValue({
+			useExecutionDataStore('123').setExecution({
+				id: '123',
 				executedNode: nodeName,
 				data: {
 					resultData: {
 						runData: {
-							[nodeName]: [mock<ITaskData>()],
+							[nodeName]: [createTestTaskData()],
 						},
 					},
 				},
 			} as unknown as IExecutionResponse);
 
-			vi.spyOn(workflowsStore, 'getNodeByName').mockReturnValue(
+			vi.spyOn(workflowDocumentStore, 'getNodeByName').mockReturnValue(
 				mock<INodeUi>({ type: 'n8n-nodes-base.telegram', typeVersion: 1 }),
 			);
 
@@ -722,14 +731,17 @@ describe('manual execution stats tracking', () => {
 		});
 
 		it('shows warning toast when executed node was not reached', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const workflowsStore = mockedStore(useWorkflowsStore);
+			workflowsStore.workflow.id = '1';
 			const nodeTypesStore = mockedStore(useNodeTypesStore);
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 
 			const nodeName = 'Send a text message';
-			vi.spyOn(workflowsStore, 'getWorkflowExecution', 'get').mockReturnValue({
+			useExecutionDataStore('123').setExecution({
+				id: '123',
 				executedNode: nodeName,
 				data: {
 					resultData: {
@@ -738,7 +750,7 @@ describe('manual execution stats tracking', () => {
 				},
 			} as unknown as IExecutionResponse);
 
-			vi.spyOn(workflowsStore, 'getNodeByName').mockReturnValue(
+			vi.spyOn(workflowDocumentStore, 'getNodeByName').mockReturnValue(
 				mock<INodeUi>({ type: 'n8n-nodes-base.vonage', typeVersion: 1 }),
 			);
 
@@ -750,14 +762,17 @@ describe('manual execution stats tracking', () => {
 		});
 
 		it('does not show warning toast when successToastAlreadyShown is true', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const workflowsStore = mockedStore(useWorkflowsStore);
+			workflowsStore.workflow.id = '1';
 			const nodeTypesStore = mockedStore(useNodeTypesStore);
+			const workflowDocumentStore = createWorkflowDocumentStoreForTest('1');
 
 			const nodeName = 'Send a text message';
-			vi.spyOn(workflowsStore, 'getWorkflowExecution', 'get').mockReturnValue({
+			useExecutionDataStore('123').setExecution({
+				id: '123',
 				executedNode: nodeName,
 				data: {
 					resultData: {
@@ -766,7 +781,7 @@ describe('manual execution stats tracking', () => {
 				},
 			} as unknown as IExecutionResponse);
 
-			vi.spyOn(workflowsStore, 'getNodeByName').mockReturnValue(
+			vi.spyOn(workflowDocumentStore, 'getNodeByName').mockReturnValue(
 				mock<INodeUi>({ type: 'n8n-nodes-base.vonage', typeVersion: 1 }),
 			);
 
@@ -780,7 +795,7 @@ describe('manual execution stats tracking', () => {
 
 	describe('handleExecutionFinishedWithErrorOrCanceled', () => {
 		it('increments error stats on execution error', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const builderStore = mockedStore(useBuilderStore);
@@ -804,7 +819,7 @@ describe('manual execution stats tracking', () => {
 		});
 
 		it('does not increment stats for canceled executions', () => {
-			const pinia = createTestingPinia();
+			const pinia = createTestingPinia({ stubActions: false });
 			setActivePinia(pinia);
 
 			const builderStore = mockedStore(useBuilderStore);

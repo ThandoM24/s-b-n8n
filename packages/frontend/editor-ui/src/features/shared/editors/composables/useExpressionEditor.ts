@@ -45,12 +45,13 @@ import { EditorView, type ViewUpdate } from '@codemirror/view';
 import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
 import { useI18n } from '@n8n/i18n';
-import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { useAutocompleteTelemetry } from '@/app/composables/useAutocompleteTelemetry';
 import { ignoreUpdateAnnotation } from '@/app/utils/forceParse';
 import { TARGET_NODE_PARAMETER_FACET } from '../plugins/codemirror/completions/constants';
 import { useDeviceSupport } from '@n8n/composables/useDeviceSupport';
 import { isEventTargetContainedBy } from '@/app/utils/htmlUtils';
+import { injectWorkflowDocumentStore } from '@/app/stores/workflowDocument.store';
+import { getActiveExecutionDataStore } from '@/app/stores/executionData.store';
 
 export const useExpressionEditor = ({
 	editorRef,
@@ -76,7 +77,7 @@ export const useExpressionEditor = ({
 	onChange?: (viewUpdate: ViewUpdate) => void;
 }) => {
 	const ndvStore = useNDVStore();
-	const workflowsStore = useWorkflowsStore();
+	const workflowDocumentStore = injectWorkflowDocumentStore();
 	const workflowHelpers = useWorkflowHelpers();
 	const { isMacOs } = useDeviceSupport();
 	const i18n = useI18n();
@@ -384,10 +385,10 @@ export const useExpressionEditor = ({
 				);
 			}
 		} catch (error) {
-			const hasRunData =
-				!!workflowsStore.workflowExecutionData?.data?.resultData?.runData[
-					ndvStore.activeNode?.name ?? ''
-				];
+			const hasRunData = !!(workflowDocumentStore?.value
+				? getActiveExecutionDataStore(workflowDocumentStore.value)?.execution?.data?.resultData
+						?.runData[ndvStore.activeNode?.name ?? '']
+				: undefined);
 			result.resolved = `[${getExpressionErrorMessage(error, hasRunData)}]`;
 			result.error = true;
 			result.fullError = error;
@@ -490,7 +491,16 @@ export const useExpressionEditor = ({
 	});
 
 	watch(
-		[() => workflowsStore.getWorkflowExecution, () => workflowsStore.getWorkflowRunData],
+		[
+			() =>
+				workflowDocumentStore?.value
+					? getActiveExecutionDataStore(workflowDocumentStore.value)?.execution
+					: undefined,
+			() =>
+				workflowDocumentStore?.value
+					? getActiveExecutionDataStore(workflowDocumentStore.value)?.executionRunData
+					: undefined,
+		],
 		debouncedUpdateSegments,
 	);
 

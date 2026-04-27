@@ -15,8 +15,9 @@ import {
 	createWorkflowDocumentId,
 } from '@/app/stores/workflowDocument.store';
 import { DEFAULT_SETTINGS } from '@/app/stores/workflowDocument/useWorkflowDocumentSettings';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 import { useUIStore } from '@/app/stores/ui.store';
-import { createTestNode } from '@/__tests__/mocks';
+import { createTestNode, createTestWorkflowExecutionResponse } from '@/__tests__/mocks';
 import type { INodeUi, IWorkflowDb } from '@/Interface';
 import type { ProjectSharingData } from '@/features/collaboration/projects/projects.types';
 import type { IUsedCredential } from '@/features/credentials/credentials.types';
@@ -349,6 +350,20 @@ describe('workflowDocument.store orchestration', () => {
 				expect(store.versionId).toBe('ver-123');
 			});
 		});
+
+		it('preserves existing execution session state when hydrating workflow metadata', () => {
+			const store = useWorkflowDocumentStore(createWorkflowDocumentId('wf-1'));
+			const sessionStore = useWorkflowExecutionSessionStore('wf-1');
+			const workflow = buildFullWorkflow();
+
+			sessionStore.setActiveExecutionId('execution-123');
+			sessionStore.setExecutionWaitingForWebhook(true);
+
+			store.hydrate(workflow);
+
+			expect(sessionStore.activeExecutionId).toBe('execution-123');
+			expect(sessionStore.executionWaitingForWebhook).toBe(true);
+		});
 	});
 
 	describe('workflowObject sync', () => {
@@ -514,6 +529,41 @@ describe('workflowDocument.store orchestration', () => {
 			expect(store.connectionsBySourceNode).toEqual({});
 			expect(store.pinData).toEqual({});
 			expect(store.viewport).toBeNull();
+		});
+
+		it('clears the execution session store back to its defaults', () => {
+			const store = useWorkflowDocumentStore(createWorkflowDocumentId('wf-reset'));
+			const sessionStore = useWorkflowExecutionSessionStore('wf-reset');
+
+			sessionStore.setActiveExecutionId('execution-456');
+			sessionStore.setExecutionWaitingForWebhook(true);
+			sessionStore.setDebugMode(true);
+			sessionStore.appendChatMessage('hello');
+			sessionStore.setChatPartialExecutionDestinationNode('Chat Node');
+			sessionStore.setCurrentWorkflowExecutions([
+				{
+					id: 'execution-456',
+					mode: 'manual',
+					createdAt: new Date('2026-04-01T00:00:00.000Z'),
+					startedAt: new Date('2026-04-01T00:00:00.000Z'),
+					workflowId: 'wf-reset',
+					status: 'running',
+				},
+			]);
+			sessionStore.setLastSuccessfulExecution(
+				createTestWorkflowExecutionResponse({ id: 'last-successful', status: 'success' }),
+			);
+
+			store.reset();
+
+			expect(sessionStore.activeExecutionId).toBeUndefined();
+			expect(sessionStore.previousExecutionId).toBeUndefined();
+			expect(sessionStore.executionWaitingForWebhook).toBe(false);
+			expect(sessionStore.isInDebugMode).toBe(false);
+			expect(sessionStore.chatMessages).toEqual([]);
+			expect(sessionStore.chatPartialExecutionDestinationNode).toBeNull();
+			expect(sessionStore.currentWorkflowExecutions).toEqual([]);
+			expect(sessionStore.lastSuccessfulExecutionId).toBeNull();
 		});
 	});
 });

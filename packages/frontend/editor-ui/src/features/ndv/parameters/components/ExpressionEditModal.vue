@@ -37,6 +37,8 @@ import {
 	createWorkflowDocumentId,
 	useWorkflowDocumentStore,
 } from '@/app/stores/workflowDocument.store';
+import { useExecutionDataStore } from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 const DEFAULT_LEFT_SIDEBAR_WIDTH = 360;
 
 type Props = {
@@ -65,6 +67,13 @@ const workflowsStore = useWorkflowsStore();
 const workflowDocumentStore = computed(() =>
 	useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflow.id)),
 );
+const workflowExecutionSessionStore = computed(() =>
+	useWorkflowExecutionSessionStore(workflowsStore.workflow.id),
+);
+const lastSuccessfulExecution = computed(() => {
+	const executionId = workflowExecutionSessionStore.value.lastSuccessfulExecutionId;
+	return executionId ? useExecutionDataStore(executionId).execution : null;
+});
 
 const telemetry = useTelemetry();
 const i18n = useI18n();
@@ -198,7 +207,7 @@ const onResizeThrottle = useThrottleFn(onResize, 10);
 						:nodes="parentNodes.length > 0 ? parentNodes : rootNodesParents"
 						:mapping-enabled="!isReadOnly"
 						:connection-type="NodeConnectionTypes.Main"
-						:preview-execution="workflowsStore.lastSuccessfulExecution"
+						:preview-execution="lastSuccessfulExecution"
 						pane-type="input"
 					/>
 				</div>

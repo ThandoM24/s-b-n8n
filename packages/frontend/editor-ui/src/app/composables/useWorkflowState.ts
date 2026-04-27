@@ -1,49 +1,128 @@
 import * as workflowsApi from '@/app/api/workflows';
-import { DEFAULT_NEW_WORKFLOW_NAME, WorkflowStateKey } from '@/app/constants';
+import {
+	DEFAULT_NEW_WORKFLOW_NAME,
+	IN_PROGRESS_EXECUTION_ID,
+	VIEWS,
+	WorkflowStateKey,
+} from '@/app/constants';
 import {
 	createWorkflowDocumentId,
 	useWorkflowDocumentStore,
 } from '@/app/stores/workflowDocument.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
+import {
+	disposeExecutionDataStore,
+	getActiveExecutionDataStore,
+	useExecutionDataStore,
+} from '@/app/stores/executionData.store';
 import { DEFAULT_SETTINGS } from '@/app/stores/workflowDocument/useWorkflowDocumentSettings';
+import { useUIStore } from '@/app/stores/ui.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { useWorkflowStateStore } from '@/app/stores/workflowState.store';
-import { getPairedItemsMapping } from '@/app/utils/pairedItemUtils';
 import { isEmpty } from '@/app/utils/typesUtils';
 import { useBuilderStore } from '@/features/ai/assistant/builder.store';
+import { useSourceControlStore } from '@/features/integrations/sourceControl.ee/sourceControl.store';
 import type {
 	IExecutionResponse,
 	IExecutionsStopData,
 } from '@/features/execution/executions/executions.types';
 import { clearPopupWindowState } from '@/features/execution/executions/executions.utils';
 import type { INewWorkflowData } from '@/Interface';
+import { getResourcePermissions } from '@n8n/permissions';
 import { useRootStore } from '@n8n/stores/useRootStore';
 import { type IDataObject, type IWorkflowSettings } from 'n8n-workflow';
-import { inject } from 'vue';
+import { getCurrentInstance, inject } from 'vue';
+import { useRoute } from 'vue-router';
 import { useDocumentTitle } from './useDocumentTitle';
 
 export function useWorkflowState() {
 	const ws = useWorkflowsStore();
 	const workflowStateStore = useWorkflowStateStore();
 	const rootStore = useRootStore();
+	const route = getCurrentInstance() ? useRoute() : null;
+	const uiStore = useUIStore();
+	const sourceControlStore = useSourceControlStore();
+	const documentTitle = useDocumentTitle();
+
+	function getCurrentWorkflowId() {
+		if (ws.workflowId) {
+			return ws.workflowId;
+		}
+
+		if (!route) {
+			return '';
+		}
+
+		if (route.name === VIEWS.DEMO || route.name === VIEWS.DEMO_DIFF) {
+			return 'demo';
+		}
+
+		const workflowId = route.params.name;
+		return (Array.isArray(workflowId) ? workflowId[0] : workflowId) ?? '';
+	}
+
+	function getCurrentWorkflowDocumentStore() {
+		const workflowId = getCurrentWorkflowId();
+		if (!workflowId) {
+			return null;
+		}
+
+		return useWorkflowDocumentStore(createWorkflowDocumentId(workflowId));
+	}
+
+	function getCurrentWorkflowExecutionSessionStore() {
+		const workflowId = getCurrentWorkflowId();
+		if (!workflowId) {
+			return null;
+		}
+
+		return useWorkflowExecutionSessionStore(workflowId);
+	}
 
 	////
 	// Workflow editing state
 	////
 
-	function setWorkflowExecutionData(workflowResultData: IExecutionResponse | null) {
-		if (workflowResultData?.data?.waitTill) {
-			delete workflowResultData.data.resultData.runData[
-				workflowResultData.data.resultData.lastNodeExecuted as string
+	function setExecution(execution: IExecutionResponse | null) {
+		const workflowExecutionSessionStore = getCurrentWorkflowExecutionSessionStore();
+		if (!workflowExecutionSessionStore) {
+			return;
+		}
+
+		if (execution?.data?.waitTill) {
+			delete execution.data.resultData.runData[
+				execution.data.resultData.lastNodeExecuted as string
 			];
 		}
-		ws.workflowExecutionData = workflowResultData;
-		ws.workflowExecutionPairedItemMappings = getPairedItemsMapping(workflowResultData);
-		ws.workflowExecutionResultDataLastUpdate = Date.now();
-		ws.workflowExecutionStartedData = undefined;
+
+		if (!execution) {
+			getActiveExecutionDataStore(workflowExecutionSessionStore)?.setExecution(null);
+			return;
+		}
+
+		useExecutionDataStore(execution.id).setExecution(execution);
 	}
 
 	function setActiveExecutionId(id: string | null | undefined) {
-		ws.private.setActiveExecutionId(id);
+		const workflowExecutionSessionStore = getCurrentWorkflowExecutionSessionStore();
+		if (!workflowExecutionSessionStore) {
+			return;
+		}
+
+		if (id && workflowExecutionSessionStore.activeExecutionId === null) {
+			const inProgressExecutionStore = useExecutionDataStore(IN_PROGRESS_EXECUTION_ID);
+			const executionDataStore = useExecutionDataStore(id);
+
+			if (inProgressExecutionStore.execution && !executionDataStore.execution) {
+				executionDataStore.setExecution({
+					...inProgressExecutionStore.execution,
+					id,
+				});
+				disposeExecutionDataStore(IN_PROGRESS_EXECUTION_ID);
+			}
+		}
+
+		workflowExecutionSessionStore.setActiveExecutionId(id);
 	}
 
 	async function getNewWorkflowData(
@@ -78,26 +157,31 @@ export function useWorkflowState() {
 	// Execution
 	////
 
-	const documentTitle = useDocumentTitle();
-
 	function markExecutionAsStopped(stopData?: IExecutionsStopData) {
-		setActiveExecutionId(undefined);
 		workflowStateStore.executingNode.clearNodeExecutionQueue();
-		ws.executionWaitingForWebhook = false;
-		const workflowDocumentStore = useWorkflowDocumentStore(
-			createWorkflowDocumentId(ws.workflow.id),
-		);
-		documentTitle.setDocumentTitle(workflowDocumentStore.name, 'IDLE');
-		ws.workflowExecutionStartedData = undefined;
-
-		// TODO(ckolb): confirm this works across files?
-		clearPopupWindowState();
-
-		if (!ws.workflowExecutionData) {
+		const workflowDocumentStore = getCurrentWorkflowDocumentStore();
+		if (!workflowDocumentStore) {
+			clearPopupWindowState();
 			return;
 		}
 
-		const runData = ws.workflowExecutionData.data?.resultData.runData ?? {};
+		const workflowExecutionSessionStore = getCurrentWorkflowExecutionSessionStore();
+		workflowExecutionSessionStore?.setExecutionWaitingForWebhook(false);
+		documentTitle.setDocumentTitle(workflowDocumentStore.name, 'IDLE');
+		const executionDataStore = workflowExecutionSessionStore
+			? getActiveExecutionDataStore(workflowExecutionSessionStore)
+			: null;
+		executionDataStore?.clearExecutionStartedData();
+
+		clearPopupWindowState();
+
+		const currentExecution = executionDataStore?.execution;
+		setActiveExecutionId(undefined);
+		if (!currentExecution) {
+			return;
+		}
+
+		const runData = currentExecution.data?.resultData.runData ?? {};
 
 		for (const nodeName in runData) {
 			runData[nodeName] = runData[nodeName].filter(
@@ -105,28 +189,66 @@ export function useWorkflowState() {
 			);
 		}
 
+		const nextExecution: IExecutionResponse = {
+			...currentExecution,
+			data: currentExecution.data,
+		};
+
 		if (stopData) {
-			ws.workflowExecutionData.status = stopData.status;
-			ws.workflowExecutionData.startedAt = stopData.startedAt;
-			ws.workflowExecutionData.stoppedAt = stopData.stoppedAt;
+			nextExecution.status = stopData.status;
+			nextExecution.startedAt = stopData.startedAt;
+			nextExecution.stoppedAt = stopData.stoppedAt;
 		}
+
+		useExecutionDataStore(nextExecution.id).setExecution(nextExecution);
 	}
 
 	function resetState() {
-		setWorkflowExecutionData(null);
-
+		setExecution(null);
 		setActiveExecutionId(undefined);
 		workflowStateStore.executingNode.executingNode.length = 0;
-		ws.executionWaitingForWebhook = false;
+		getCurrentWorkflowExecutionSessionStore()?.setExecutionWaitingForWebhook(false);
 		useBuilderStore().resetManualExecutionStats();
+	}
+
+	async function fetchLastSuccessfulExecution() {
+		const workflowId = ws.workflow.id;
+		const workflowDocumentStore = getCurrentWorkflowDocumentStore();
+		const workflowExecutionSessionStore = getCurrentWorkflowExecutionSessionStore();
+		if (!workflowId || !workflowDocumentStore || !workflowExecutionSessionStore) {
+			return;
+		}
+
+		const workflowPermissions = getResourcePermissions(workflowDocumentStore.scopes).workflow;
+
+		try {
+			if (
+				ws.isNewWorkflow ||
+				sourceControlStore.preferences.branchReadOnly ||
+				uiStore.isReadOnlyView ||
+				!workflowPermissions.update ||
+				workflowDocumentStore.isArchived
+			) {
+				return;
+			}
+
+			const lastSuccessfulExecution = await workflowsApi.getLastSuccessfulExecution(
+				rootStore.restApiContext,
+				workflowId,
+			);
+			workflowExecutionSessionStore.setLastSuccessfulExecution(lastSuccessfulExecution);
+		} catch {}
 	}
 
 	return {
 		// Workflow editing state
 		resetState,
-		setWorkflowExecutionData,
+		setExecution,
 		setActiveExecutionId,
 		getNewWorkflowData,
+		fetchLastSuccessfulExecution,
+		getCurrentWorkflowDocumentStore,
+		getCurrentWorkflowExecutionSessionStore,
 
 		// Execution
 		markExecutionAsStopped,
@@ -142,11 +264,6 @@ export function injectWorkflowState() {
 	return inject(
 		WorkflowStateKey,
 		() => {
-			// While we're migrating we're happy to fall back onto a separate instance since
-			// all data is still stored in the workflowsStore
-			// Once we're ready to move the actual refs to `useWorkflowState` we should error here
-			// to track down remaining usages that would break
-			// console.error('Attempted to inject workflowState outside of NodeView tree');
 			return useWorkflowState();
 		},
 		true,

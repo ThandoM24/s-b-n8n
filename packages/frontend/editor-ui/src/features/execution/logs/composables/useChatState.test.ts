@@ -9,6 +9,11 @@ import { useRootStore } from '@n8n/stores/useRootStore';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
 import type { INode } from 'n8n-workflow';
 import * as useRunWorkflowModule from '@/app/composables/useRunWorkflow';
+import {
+	createWorkflowDocumentId,
+	useWorkflowDocumentStore,
+} from '@/app/stores/workflowDocument.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 
 vi.mock('@/app/composables/useRunWorkflow');
 vi.mock('@/app/stores/pushConnection.store', () => ({
@@ -31,7 +36,7 @@ vi.mock('@/app/composables/useWorkflowHelpers', async (importOriginal) => {
 });
 vi.mock('@/app/composables/useWorkflowState', () => ({
 	injectWorkflowState: vi.fn(() => ({
-		setWorkflowExecutionData: vi.fn(),
+		setExecution: vi.fn(),
 		setActiveExecutionId: vi.fn(),
 	})),
 }));
@@ -66,6 +71,7 @@ vi.mock('vue-router', async (importOriginal) => {
 describe('useChatState', () => {
 	let workflowsStore: ReturnType<typeof useWorkflowsStore>;
 	let logsStore: ReturnType<typeof useLogsStore>;
+	let workflowExecutionSessionStore: ReturnType<typeof useWorkflowExecutionSessionStore>;
 	let nodeTypesStore: ReturnType<typeof useNodeTypesStore>;
 	let mockRunWorkflow: Mock;
 
@@ -164,6 +170,8 @@ describe('useChatState', () => {
 		});
 		setActivePinia(pinia);
 		workflowsStore = useWorkflowsStore();
+		useWorkflowDocumentStore(createWorkflowDocumentId('workflow-123'));
+		workflowExecutionSessionStore = useWorkflowExecutionSessionStore('workflow-123');
 		logsStore = useLogsStore();
 		const rootStore = useRootStore();
 		nodeTypesStore = useNodeTypesStore();
@@ -396,7 +404,7 @@ describe('useChatState', () => {
 		});
 
 		it('should include destinationNode when set in workflowsStore', async () => {
-			workflowsStore.chatPartialExecutionDestinationNode = 'DestinationNode';
+			workflowExecutionSessionStore.setChatPartialExecutionDestinationNode('DestinationNode');
 
 			const chatState = useChatState(false);
 			await chatState.registerChatWebhook();
@@ -410,7 +418,7 @@ describe('useChatState', () => {
 					mode: 'inclusive',
 				},
 			});
-			expect(workflowsStore.chatPartialExecutionDestinationNode).toBeNull();
+			expect(workflowExecutionSessionStore.chatPartialExecutionDestinationNode).toBeNull();
 		});
 
 		it('should not register if already registering', async () => {
@@ -523,12 +531,12 @@ describe('useChatState', () => {
 		});
 
 		it('should clear partial execution destination node', () => {
-			workflowsStore.chatPartialExecutionDestinationNode = 'SomeNode';
+			workflowExecutionSessionStore.setChatPartialExecutionDestinationNode('SomeNode');
 
 			const chatState = useChatState(false);
 			chatState.refreshSession();
 
-			expect(workflowsStore.chatPartialExecutionDestinationNode).toBeNull();
+			expect(workflowExecutionSessionStore.chatPartialExecutionDestinationNode).toBeNull();
 		});
 	});
 

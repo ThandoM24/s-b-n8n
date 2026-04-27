@@ -6,6 +6,8 @@ import {
 	useWorkflowDocumentStore,
 	createWorkflowDocumentId,
 } from '@/app/stores/workflowDocument.store';
+import { getActiveExecutionDataStore } from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 import { useNodeHelpers } from '@/app/composables/useNodeHelpers';
 import {
 	copyExecutionData,
@@ -36,6 +38,12 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 	const workflowDocumentStore = computed(() =>
 		useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflowId)),
 	);
+	const workflowExecutionSessionStore = computed(() =>
+		useWorkflowExecutionSessionStore(workflowsStore.workflowId),
+	);
+	const executionDataStore = computed(() =>
+		getActiveExecutionDataStore(workflowExecutionSessionStore.value),
+	);
 	const workflowState = injectWorkflowState();
 	const toast = useToast();
 
@@ -44,13 +52,12 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 		| undefined
 	>();
 	const updateInterval = computed(() =>
-		workflowsStore.workflowExecutionData?.status === 'running' &&
-		Object.keys(workflowsStore.workflowExecutionData.data?.resultData.runData ?? {}).length > 1
+		executionDataStore.value?.execution?.status === 'running' &&
+		Object.keys(executionDataStore.value.execution.data?.resultData.runData ?? {}).length > 1
 			? LOGS_EXECUTION_DATA_THROTTLE_DURATION
 			: 0,
 	);
 	const throttledState = useThrottleWithReactiveDelay(state, updateInterval);
-	const throttledWorkflowData = computed(() => throttledState.value?.response.workflowData);
 
 	const subWorkflowExecData = ref<Record<string, IRunExecutionData>>({});
 	const subWorkflows = ref<Record<string, Workflow>>({});
@@ -108,11 +115,11 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 
 	function resetExecutionData() {
 		state.value = undefined;
-		workflowState.setWorkflowExecutionData(null);
+		workflowState.setExecution(null);
 		nodeHelpers.updateNodesExecutionIssues();
 		// Clear partial execution destination to allow full workflow execution
-		workflowsStore.chatPartialExecutionDestinationNode = null;
-		void workflowsStore.fetchLastSuccessfulExecution();
+		workflowExecutionSessionStore.value.setChatPartialExecutionDestinationNode(null);
+		void workflowState.fetchLastSuccessfulExecution();
 	}
 
 	async function loadSubExecution(logEntry: LogEntry) {
@@ -143,21 +150,20 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 	watch(
 		// Fields that should trigger update
 		[
-			() => workflowsStore.workflowExecutionData?.id,
-			() => workflowsStore.workflowExecutionData?.workflowData.id,
-			() => workflowsStore.workflowExecutionData?.status,
-			() => workflowsStore.workflowExecutionResultDataLastUpdate,
-			() => workflowsStore.workflowExecutionStartedData,
+			() => executionDataStore.value?.execution?.id,
+			() => executionDataStore.value?.execution?.workflowData.id,
+			() => executionDataStore.value?.execution?.status,
+			() => executionDataStore.value?.executionResultDataLastUpdate,
+			() => executionDataStore.value?.executionStartedData,
 		],
 		useThrottleFn(
 			([executionId], [previousExecutionId]) => {
-				state.value =
-					workflowsStore.workflowExecutionData === null
-						? undefined
-						: {
-								response: copyExecutionData(workflowsStore.workflowExecutionData),
-								startData: workflowsStore.workflowExecutionStartedData?.[1] ?? {},
-							};
+				state.value = !executionDataStore.value?.execution
+					? undefined
+					: {
+							response: copyExecutionData(executionDataStore.value?.execution),
+							startData: executionDataStore.value?.executionStartedData?.[1] ?? {},
+						};
 
 				if (executionId !== previousExecutionId) {
 					// Reset sub workflow data when top-level execution changes
@@ -182,10 +188,13 @@ export function useLogsExecutionData({ isEnabled, filter }: UseLogsExecutionData
 	// Update workflow object on throttled state changes
 	// NOTE: don't turn the workflow object into a computed! It causes infinite update loop
 	watch(
-		throttledWorkflowData,
-		(data) => {
-			workflow.value = data
-				? new Workflow({ ...data, nodeTypes: workflowsStore.getNodeTypes() })
+		throttledState,
+		(nextState) => {
+			workflow.value = nextState?.response.workflowData
+				? new Workflow({
+						...nextState.response.workflowData,
+						nodeTypes: workflowsStore.getNodeTypes(),
+					})
 				: undefined;
 		},
 		{ immediate: true },

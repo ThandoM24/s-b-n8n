@@ -12,7 +12,9 @@ export async function testWebhookReceived(
 	const workflowsStore = useWorkflowsStore();
 
 	if (data.workflowId === workflowsStore.workflowId) {
-		workflowsStore.executionWaitingForWebhook = false;
+		options.workflowState
+			.getCurrentWorkflowExecutionSessionStore()
+			?.setExecutionWaitingForWebhook(false);
 		options.workflowState.setActiveExecutionId(data.executionId ?? null);
 	}
 }

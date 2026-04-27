@@ -12,6 +12,8 @@ import {
 	createWorkflowDocumentId,
 	useWorkflowDocumentStore,
 } from '@/app/stores/workflowDocument.store';
+import { getActiveExecutionDataStore } from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 
 const RUNNING_STATES: string[] = ['running', 'waiting'];
 
@@ -27,6 +29,9 @@ export function useBuilderExecution(isReady: ComputedRef<boolean>) {
 	const workflowsStore = useWorkflowsStore();
 	const workflowDocumentStore = computed(() =>
 		useWorkflowDocumentStore(createWorkflowDocumentId(workflowsStore.workflowId)),
+	);
+	const workflowExecutionSessionStore = computed(() =>
+		useWorkflowExecutionSessionStore(workflowsStore.workflowId),
 	);
 	const nodeTypesStore = useNodeTypesStore();
 	const logsStore = useLogsStore();
@@ -45,8 +50,10 @@ export function useBuilderExecution(isReady: ComputedRef<boolean>) {
 		!isReady.value ? i18n.baseText('aiAssistant.builder.executeMessage.validationTooltip') : '',
 	);
 
-	const isWorkflowRunning = computed(() => workflowsStore.isWorkflowRunning);
-	const isExecutionWaitingForWebhook = computed(() => workflowsStore.executionWaitingForWebhook);
+	const isWorkflowRunning = computed(() => workflowExecutionSessionStore.value.isWorkflowRunning);
+	const isExecutionWaitingForWebhook = computed(
+		() => workflowExecutionSessionStore.value.executionWaitingForWebhook,
+	);
 
 	// --- Execution watcher ---
 	let executionWatcherStop: (() => void) | undefined;
@@ -62,7 +69,7 @@ export function useBuilderExecution(isReady: ComputedRef<boolean>) {
 		stopExecutionWatcher();
 
 		executionWatcherStop = watch(
-			() => workflowsStore.workflowExecutionData?.status,
+			() => getActiveExecutionDataStore(workflowExecutionSessionStore.value)?.execution?.status,
 			async (status) => {
 				await nextTick();
 				if (!status || RUNNING_STATES.includes(status)) return;
@@ -83,7 +90,8 @@ export function useBuilderExecution(isReady: ComputedRef<boolean>) {
 		if (!isReady.value) return false;
 
 		const selectedTriggerNode =
-			workflowsStore.selectedTriggerNodeName ?? availableTriggerNodes.value[0]?.name;
+			workflowExecutionSessionStore.value.selectedTriggerNodeName ??
+			availableTriggerNodes.value[0]?.name;
 		const selectedTriggerNodeType = selectedTriggerNode
 			? workflowDocumentStore.value?.getNodeByName(selectedTriggerNode)
 			: null;

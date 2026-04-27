@@ -1,5 +1,7 @@
 import { useSourceControlStore } from '@/features/integrations/sourceControl.ee/sourceControl.store';
 import { useWorkflowsStore } from '@/app/stores/workflows.store';
+import { getActiveExecutionDataStore } from '@/app/stores/executionData.store';
+import { useWorkflowExecutionSessionStore } from '@/app/stores/workflowExecutionSession.store';
 import { computed } from 'vue';
 import { useCanvasOperations } from '@/app/composables/useCanvasOperations';
 import { useRoute } from 'vue-router';
@@ -9,8 +11,13 @@ export function useClearExecutionButtonVisible() {
 	const route = useRoute();
 	const sourceControlStore = useSourceControlStore();
 	const workflowsStore = useWorkflowsStore();
-	const workflowExecutionData = computed(() => workflowsStore.workflowExecutionData);
-	const isWorkflowRunning = computed(() => workflowsStore.isWorkflowRunning);
+	const workflowExecutionSessionStore = computed(() =>
+		useWorkflowExecutionSessionStore(workflowsStore.workflowId),
+	);
+	const execution = computed(
+		() => getActiveExecutionDataStore(workflowExecutionSessionStore.value)?.execution,
+	);
+	const isWorkflowRunning = computed(() => workflowExecutionSessionStore.value.isWorkflowRunning);
 	const isReadOnlyRoute = computed(() => !!route?.meta?.readOnlyCanvas);
 	const { editableWorkflow } = useCanvasOperations();
 	const nodeTypesStore = useNodeTypesStore();
@@ -27,6 +34,6 @@ export function useClearExecutionButtonVisible() {
 			!isReadOnlyEnvironment.value &&
 			!isWorkflowRunning.value &&
 			!allTriggerNodesDisabled.value &&
-			!!workflowExecutionData.value,
+			!!execution.value,
 	);
 }
