@@ -1,29 +1,67 @@
 <script lang="ts" setup>
 import { computed, inject } from 'vue';
+import { useRouter } from 'vue-router';
 import { N8nHeading, N8nIcon } from '@n8n/design-system';
 import { useI18n } from '@n8n/i18n';
 import { useInstanceAiStore } from '../instanceAi.store';
+import { useUIStore } from '@/app/stores/ui.store';
 import type { TaskItem } from '@n8n/api-types';
 import type { IconName } from '@n8n/design-system';
 import type { ResourceEntry } from '../useResourceRegistry';
 import ConnectionsCard from './ConnectionsCard.vue';
 
+type ArtifactRole = 'created' | 'used' | 'bound';
+type ArtifactPanelEntry = ResourceEntry & { role: ArtifactRole };
+
 const i18n = useI18n();
+const router = useRouter();
 const store = useInstanceAiStore();
+const uiStore = useUIStore();
 const openPreview = inject<((id: string) => void) | undefined>('openWorkflowPreview', undefined);
 const openDataTablePreview = inject<((id: string, projectId: string) => void) | undefined>(
 	'openDataTablePreview',
 	undefined,
 );
 
-function handleArtifactClick(artifact: ResourceEntry, e: MouseEvent) {
+function dataTableUrl(projectId: string | undefined, id: string): string {
+	return projectId ? `/projects/${projectId}/datatables/${id}` : '/home/datatables';
+}
+
+function roleForReferencedArtifact(entry: ResourceEntry): ArtifactRole {
+	return entry.type === 'credential' ? 'bound' : 'used';
+}
+
+function artifactBadgeLabel({ role }: ArtifactPanelEntry): string {
+	switch (role) {
+		case 'created':
+			return i18n.baseText('instanceAi.artifactsPanel.created');
+		case 'used':
+			return i18n.baseText('instanceAi.artifactsPanel.used');
+		case 'bound':
+			return i18n.baseText('instanceAi.artifactsPanel.bound');
+	}
+}
+
+function handleArtifactClick(artifact: ArtifactPanelEntry, e: MouseEvent) {
 	if (artifact.type === 'workflow' && artifact.id) {
 		if (e.metaKey || e.ctrlKey) {
 			window.open(`/workflow/${artifact.id}`, '_blank');
 			return;
 		}
 		openPreview?.(artifact.id);
-	} else if (artifact.type === 'data-table' && artifact.id) {
+		return;
+	}
+
+	if (artifact.type === 'data-table' && artifact.id) {
+		if (artifact.role === 'used') {
+			const url = dataTableUrl(artifact.projectId, artifact.id);
+			if (e.metaKey || e.ctrlKey) {
+				window.open(url, '_blank');
+				return;
+			}
+			void router.push(url);
+			return;
+		}
 		if (e.metaKey || e.ctrlKey) {
 			window.open('/data-tables', '_blank');
 			return;
@@ -31,6 +69,11 @@ function handleArtifactClick(artifact: ResourceEntry, e: MouseEvent) {
 		if (artifact.projectId) {
 			openDataTablePreview?.(artifact.id, artifact.projectId);
 		}
+		return;
+	}
+
+	if (artifact.type === 'credential' && artifact.id) {
+		uiStore.openExistingCredential(artifact.id);
 	}
 }
 
@@ -53,12 +96,19 @@ const statusIconMap: Record<
 	cancelled: { icon: 'ban', spin: false, className: 'cancelledIcon' },
 };
 
-// --- Artifacts ---
-const artifacts = computed((): ResourceEntry[] => {
-	const result: ResourceEntry[] = [];
+const artifacts = computed((): ArtifactPanelEntry[] => {
+	const result: ArtifactPanelEntry[] = [];
+	const seen = new Set<string>();
 	for (const entry of store.producedArtifacts.values()) {
-		if (entry.type === 'workflow' || entry.type === 'data-table') {
-			result.push(entry);
+		if (entry.type === 'workflow' || entry.type === 'data-table' || entry.type === 'credential') {
+			result.push({ ...entry, role: 'created' });
+			seen.add(entry.id);
+		}
+	}
+	for (const entry of store.referencedArtifacts.values()) {
+		if (seen.has(entry.id)) continue;
+		if (entry.type === 'data-table' || entry.type === 'credential') {
+			result.push({ ...entry, role: roleForReferencedArtifact(entry) });
 		}
 	}
 	return result;
@@ -67,6 +117,7 @@ const artifacts = computed((): ResourceEntry[] => {
 const artifactIconMap: Record<string, IconName> = {
 	workflow: 'workflow',
 	'data-table': 'table',
+	credential: 'key-round',
 };
 </script>
 
@@ -93,6 +144,9 @@ const artifactIconMap: Record<string, IconName> = {
 						/>
 					</span>
 					<span :class="$style.artifactName">{{ artifact.name }}</span>
+					<span :class="$style.artifactBadge">
+						{{ artifactBadgeLabel(artifact) }}
+					</span>
 					<span v-if="artifact.archived" :class="$style.archivedBadge">
 						{{ i18n.baseText('instanceAi.artifactsPanel.archived') }}
 					</span>
@@ -103,6 +157,7 @@ const artifactIconMap: Record<string, IconName> = {
 				<div :class="$style.emptyIcons">
 					<N8nIcon icon="workflow" :size="30" :class="$style.emptyIcon" />
 					<N8nIcon icon="table" :size="30" :class="$style.emptyIcon" />
+					<N8nIcon icon="key-round" :size="30" :class="$style.emptyIcon" />
 				</div>
 				<span>{{ i18n.baseText('instanceAi.artifactsPanel.noArtifacts') }}</span>
 			</div>
@@ -240,6 +295,7 @@ const artifactIconMap: Record<string, IconName> = {
 	}
 }
 
+.artifactBadge,
 .archivedBadge {
 	font-size: var(--font-size--3xs);
 	color: var(--color--text--tint-1);

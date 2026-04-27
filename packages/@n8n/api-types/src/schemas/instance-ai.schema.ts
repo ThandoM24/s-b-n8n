@@ -1031,6 +1031,28 @@ export class InstanceAiEvalExecutionRequest extends Z.class({
 }) {}
 
 // ---------------------------------------------------------------------------
+// Workflow references
+// ---------------------------------------------------------------------------
+
+export interface InstanceAiReferencedDataTable {
+	id: string;
+	name: string;
+	projectId: string;
+}
+
+export interface InstanceAiAppliedCredential {
+	id: string;
+	name: string;
+	credentialType: string;
+}
+
+export interface InstanceAiWorkflowReferences {
+	workflowId: string;
+	referencedDataTables: InstanceAiReferencedDataTable[];
+	appliedCredentials: InstanceAiAppliedCredential[];
+}
+
+// ---------------------------------------------------------------------------
 // Sub-agent evaluation endpoint
 // ---------------------------------------------------------------------------
 
