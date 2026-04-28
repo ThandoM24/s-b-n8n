@@ -1,6 +1,6 @@
 import { defineStore, getActivePinia, type StoreGeneric } from 'pinia';
 import { STORES } from '@n8n/stores';
-import { inject } from 'vue';
+import { computed, inject } from 'vue';
 import { WorkflowDocumentStoreKey } from '@/app/constants/injectionKeys';
 import { useWorkflowDocumentActive } from './workflowDocument/useWorkflowDocumentActive';
 import { useWorkflowDocumentHomeProject } from './workflowDocument/useWorkflowDocumentHomeProject';
@@ -30,7 +30,6 @@ import { useWorkflowDocumentWorkflowObject } from './workflowDocument/useWorkflo
 import { useWorkflowDocumentNodeMetadata } from './workflowDocument/useWorkflowDocumentNodeMetadata';
 import { useUIStore } from '@/app/stores/ui.store';
 import { useNodeTypesStore } from '@/app/stores/nodeTypes.store';
-import { useWorkflowsStore } from '@/app/stores/workflows.store';
 import { useNodeHelpers } from '@/app/composables/useNodeHelpers';
 import { serializeNode } from '@/app/utils/nodes/nodeTransforms';
 import type { WorkflowObjectAccessors } from '../types';
@@ -133,15 +132,11 @@ export function useWorkflowDocumentStore(id: WorkflowDocumentId) {
 	return defineStore(getWorkflowDocumentStoreId(id), () => {
 		const [workflowId, workflowVersion] = id.split('@');
 
-		const workflowsStore = useWorkflowsStore();
 		const nodeTypesStore = useNodeTypesStore();
 		const nodeHelpers = useNodeHelpers();
 
 		const { workflowObject, ...workflowDocumentWorkflowObject } = useWorkflowDocumentWorkflowObject(
-			{
-				workflowId,
-				getNodeTypes: () => workflowsStore.getNodeTypes(),
-			},
+			{ workflowId },
 		);
 
 		const workflowDocumentName = useWorkflowDocumentName({
@@ -182,6 +177,22 @@ export function useWorkflowDocumentStore(id: WorkflowDocumentId) {
 			});
 		const workflowDocumentGraph = useWorkflowDocumentGraph(workflowObject);
 		const workflowDocumentExpression = useWorkflowDocumentExpression(workflowObject);
+
+		const nodesWithIssues = computed(() => {
+			return workflowDocumentNodes.allNodes.value.filter((node) => {
+				const nodeHasIssues = Object.keys(node.issues ?? {}).length > 0;
+				const isConnected =
+					Object.keys(workflowDocumentConnections.outgoingConnectionsByNodeName(node.name)).length >
+						0 ||
+					Object.keys(workflowDocumentConnections.incomingConnectionsByNodeName(node.name)).length >
+						0;
+				return !node.disabled && isConnected && nodeHasIssues;
+			});
+		});
+
+		const nodesWithIssuesCount = computed(() => nodesWithIssues.value.length);
+
+		const nodesIssuesExist = computed(() => nodesWithIssuesCount.value > 0);
 
 		// --- Cross-cut orchestration ---
 		// Each composable is self-contained and unaware of its siblings. This
@@ -333,6 +344,9 @@ export function useWorkflowDocumentStore(id: WorkflowDocumentId) {
 		return {
 			workflowId,
 			workflowVersion,
+			nodesWithIssues,
+			nodesWithIssuesCount,
+			nodesIssuesExist,
 			...workflowDocumentName,
 			...workflowDocumentActive,
 			...workflowDocumentHomeProject,
@@ -360,6 +374,8 @@ export function useWorkflowDocumentStore(id: WorkflowDocumentId) {
 			reset,
 			getSnapshot,
 			serialize,
+			cloneWorkflowObject: workflowDocumentWorkflowObject.cloneWorkflowObject,
+			createWorkflowObject: workflowDocumentWorkflowObject.createWorkflowObject,
 		};
 	})();
 }
